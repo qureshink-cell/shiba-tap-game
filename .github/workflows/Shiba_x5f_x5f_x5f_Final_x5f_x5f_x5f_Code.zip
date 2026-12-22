@@ -7,7 +7,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Zip kholo
-        run: unzip -o *.zip -d code_tmp
+        run: unzip -o * -d code_tmp
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
