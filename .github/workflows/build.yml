@@ -1,0 +1,46 @@
+name: App File Banao
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Zip kholo
+        run: unzip -o Shiba_x5f_x5f_x5f_Final_x5f_x5f_x5f_Code.zip -d code_tmp
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Android wala hissa banao
+        run: flutter create --platforms=android --project-name shiba_game .
+      - name: Apna code lagao
+        run: |
+          cp code_tmp/pubspec.yaml .
+          mkdir -p lib
+          cp code_tmp/lib/main.dart lib/main.dart
+      - name: AdMob ID lagao
+        run: |
+          python3 - << 'PY'
+          import pathlib
+          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-1323224266876156~8981463203"/>'
+          if 'APPLICATION_ID' not in s:
+              s = s.replace('</application>', meta + '</application>')
+              p.write_text(s)
+          PY
+      - run: flutter pub get
+      - name: Phone wali file banao
+        run: flutter build apk --release
+      - name: Play Store wali file banao
+        run: flutter build appbundle --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Shiba-App-Files
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
