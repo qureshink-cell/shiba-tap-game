@@ -1,48 +1,144 @@
-name: Nayi App File
+
+name: Build Shiba Tap Game from ZIP
+
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Zip kholo
-        run: unzip -o Shiba12.zip -d code_tmp
-      - uses: actions/setup-java@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ZIP_FILE="Shiba_x5f_x5f_x5f_Final_x5f_x5f_x5f_Code.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "ERROR: Source ZIP not found!"
+            find . -maxdepth 2 -type f -iname '*.zip'
+            exit 1
+          fi
+
+          mkdir -p extracted_source
+          unzip -o "$ZIP_FILE" -d extracted_source
+
+          PUBSPEC=$(find extracted_source -name pubspec.yaml -print -quit)
+          MAIN=$(find extracted_source -path '*/lib/main.dart' -print -quit)
+
+          if [ -z "$PUBSPEC" ] || [ -z "$MAIN" ]; then
+            echo "ERROR: Required Flutter files missing!"
+            exit 1
+          fi
+
+          cp "$PUBSPEC" pubspec.yaml
+          mkdir -p lib
+          cp "$MAIN" lib/main.dart
+
+          echo "Flutter source extracted successfully."
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '21'
-      - uses: subosito/flutter-action@v2
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Android wala hissa banao
-        run: flutter create --platforms=android --project-name shiba_game .
-      - name: Apna code lagao
+          cache: true
+
+      - name: Generate Android project
         run: |
-          cp code_tmp/pubspec.yaml .
-          sed -i "s/google_mobile_ads:.*/google_mobile_ads: ^8.0.0/" pubspec.yaml
-          mkdir -p lib
-          cp code_tmp/lib/main.dart lib/main.dart
-          find android -name "MainActivity.kt" -exec sed -i "s/FlutterActivity/FlutterFragmentActivity/g" {} \;
-      - name: AdMob ID lagao
+          flutter create \
+            --platforms=android \
+            --org com.example \
+            --project-name shiba_game .
+
+      - name: Configure AdMob App ID
+        shell: bash
         run: |
-          python3 - << 'PY'
-          import pathlib
-          p = pathlib.Path('android/app/src/main/AndroidManifest.xml')
-          s = p.read_text()
-          meta = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-1323224266876156~8981463203"/>'
-          if 'APPLICATION_ID' not in s:
-              s = s.replace('</application>', meta + '</application>')
-              p.write_text(s)
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          manifest = Path(
+              "android/app/src/main/AndroidManifest.xml"
+          )
+
+          android = "{http://schemas.android.com/apk/res/android}"
+
+          ET.register_namespace(
+              "android",
+              "http://schemas.android.com/apk/res/android"
+          )
+
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+
+          app = root.find("application")
+
+          if app is None:
+              raise SystemExit("Application tag missing!")
+
+          key = "com.google.android.gms.ads.APPLICATION_ID"
+
+          meta = None
+
+          for item in app.findall("meta-data"):
+              if item.get(android + "name") == key:
+                  meta = item
+                  break
+
+          if meta is None:
+              meta = ET.SubElement(app, "meta-data")
+
+          meta.set(android + "name", key)
+          meta.set(
+              android + "value",
+              "ca-app-pub-1323224266876156~8981463203"
+          )
+
+          tree.write(
+              manifest,
+              encoding="utf-8",
+              xml_declaration=True
+          )
+
+          print("AdMob App ID configured successfully.")
           PY
-      - run: flutter pub get
-      - name: Phone wali file banao
+
+      - name: Get dependencies
+        run: flutter pub get
+
+      - name: Analyze Flutter code
+        run: flutter analyze
+
+      - name: Build APK
         run: flutter build apk --release
-      - name: Play Store wali file banao
+
+      - name: Build AAB
         run: flutter build appbundle --release
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload APK and AAB
+        uses: actions/upload-artifact@v4
         with:
-          name: Shiba-App-Files
+          name: shiba-tap-game-apk-and-aab
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 14
